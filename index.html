@@ -1,0 +1,1525 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PureVoice Studio — Browser Vocal Isolation & Music Remover</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        studio: {
+                            950: '#090a0f',
+                            900: '#10121b',
+                            800: '#181b28',
+                            700: '#23283b',
+                            600: '#323954',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-studio-950 text-slate-200 font-sans antialiased min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+    <!-- Top Navigation Header -->
+    <header class="border-b border-studio-800 bg-studio-900/80 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-violet-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+                    <i data-lucide="mic-vocal" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
+                        PureVoice <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-violet-400">Studio</span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">Client-Side Web Audio DSP Vocal Extractor</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <span id="audioFormatBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-studio-800 text-slate-400 border border-studio-700">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-500" id="statusDot"></span>
+                    <span id="statusText">No Audio Loaded</span>
+                </span>
+                <button id="resetAppBtn" class="hidden text-xs font-medium px-3 py-1.5 rounded-lg bg-studio-800 hover:bg-studio-700 text-slate-300 border border-studio-700 transition-colors flex items-center gap-1.5">
+                    <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+                    <span>New Track</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+        <!-- Notification Banner / Message Box -->
+        <div id="toastBanner" class="hidden rounded-xl p-3.5 border text-sm flex items-center justify-between transition-all">
+            <div class="flex items-center gap-2.5">
+                <i id="toastIcon" data-lucide="info" class="w-4 h-4 shrink-0"></i>
+                <span id="toastMessage">Message here</span>
+            </div>
+            <button onclick="hideToast()" class="text-current opacity-70 hover:opacity-100 p-1">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- STEP 1: Upload / Dropzone View -->
+        <section id="uploadSection" class="space-y-6">
+            <div class="text-center max-w-2xl mx-auto space-y-2 pt-2">
+                <h2 class="text-2xl sm:text-3xl font-bold text-white tracking-tight">Remove Music & Isolate Vocals</h2>
+                <p class="text-sm sm:text-base text-slate-400">
+                    Upload any stereo song to extract vocals in real time using mid-side phase cancellation and spectral frequency isolation—100% locally in your browser.
+                </p>
+            </div>
+
+            <!-- Drag & Drop Zone -->
+            <div id="dropZone" class="relative group cursor-pointer rounded-2xl border-2 border-dashed border-studio-700 hover:border-cyan-500/70 bg-studio-900/60 hover:bg-studio-900 transition-all p-8 sm:p-14 text-center flex flex-col items-center justify-center gap-4 shadow-xl">
+                <input type="file" id="audioFileInput" accept="audio/mp3,audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/*" class="hidden">
+                
+                <div class="w-16 h-16 rounded-2xl bg-studio-800 group-hover:bg-cyan-500/10 border border-studio-700 group-hover:border-cyan-500/40 flex items-center justify-center transition-all duration-300 group-hover:scale-105">
+                    <i data-lucide="file-audio" class="w-8 h-8 text-cyan-400"></i>
+                </div>
+
+                <div class="space-y-1">
+                    <p class="text-base sm:text-lg font-semibold text-white">
+                        Drag & drop your audio file here, or <span class="text-cyan-400 underline decoration-cyan-400/40 underline-offset-4">browse</span>
+                    </p>
+                    <p class="text-xs sm:text-sm text-slate-400">
+                        Supports MP3, WAV, OGG, FLAC, M4A • Zero server uploads (Private & Instant)
+                    </p>
+                </div>
+
+                <div class="pt-2 flex flex-wrap items-center justify-center gap-3">
+                    <button type="button" id="browseTriggerBtn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 hover:from-cyan-400 hover:to-violet-500 text-white font-medium text-sm shadow-lg shadow-cyan-500/20 transition-all flex items-center gap-2">
+                        <i data-lucide="folder-open" class="w-4 h-4"></i>
+                        Select Audio File
+                    </button>
+                </div>
+            </div>
+
+            <!-- Demo Synth Generator Card -->
+            <div class="rounded-2xl bg-studio-900 border border-studio-800 p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div class="flex items-start gap-3.5">
+                    <div class="w-10 h-10 rounded-xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center shrink-0 mt-0.5">
+                        <i data-lucide="sparkles" class="w-5 h-5 text-violet-400"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-semibold text-white">Don't have a song handy? Try our Stereo Demo Track</h3>
+                        <p class="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                            Synthesizes a stereo test track with center-panned vocal formants and wide-panned synth chords, bass, and hi-hats so you can immediately hear the music removal engine in action.
+                        </p>
+                    </div>
+                </div>
+                <button id="generateDemoBtn" class="w-full sm:w-auto shrink-0 px-4 py-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 text-violet-300 border border-violet-500/30 hover:border-violet-400 text-xs sm:text-sm font-medium transition-all flex items-center justify-center gap-2">
+                    <i data-lucide="wand-2" class="w-4 h-4"></i>
+                    Generate Demo Track
+                </button>
+            </div>
+        </section>
+
+        <!-- STEP 2: Studio Processing Workspace (Hidden until audio is loaded) -->
+        <section id="studioWorkspace" class="hidden space-y-6">
+
+            <!-- Track Info & A/B Real-Time Switcher Bar -->
+            <div class="rounded-2xl bg-studio-900 border border-studio-800 p-4 sm:p-5 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 shadow-lg">
+                <!-- Track Metadata -->
+                <div class="flex items-center gap-3.5 min-w-0">
+                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-cyan-500/20 to-violet-600/20 border border-cyan-500/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="music" class="w-5 h-5 text-cyan-400"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <h2 id="trackTitle" class="text-sm sm:text-base font-semibold text-white truncate">Track Name.mp3</h2>
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 font-mono mt-0.5">
+                            <span id="trackChannels">Stereo (2ch)</span>
+                            <span>•</span>
+                            <span id="trackSampleRate">44.1 kHz</span>
+                            <span>•</span>
+                            <span id="trackDuration">00:00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Real-Time A/B Toggle Switcher -->
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-studio-950 p-1.5 rounded-xl border border-studio-800">
+                    <button id="abOriginalBtn" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center justify-center gap-2 text-slate-400 hover:text-white">
+                        <i data-lucide="disc" class="w-4 h-4"></i>
+                        <span>Original Track</span>
+                    </button>
+                    <button id="abProcessedBtn" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-500 to-violet-600 text-white shadow-md">
+                        <i data-lucide="mic-vocal" class="w-4 h-4"></i>
+                        <span id="abProcessedLabel">Vocals Isolated (No Music)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dual Waveform & Spectrum Visualizer Card -->
+            <div class="rounded-2xl bg-studio-900 border border-studio-800 p-4 sm:p-6 space-y-4 shadow-lg">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+                        <h3 class="text-xs sm:text-sm font-semibold uppercase tracking-wider text-slate-300">Real-Time Signal & Spectrum Analyzer</h3>
+                    </div>
+                    <div class="flex items-center gap-4 text-xs">
+                        <span class="flex items-center gap-1.5 text-slate-400">
+                            <span class="w-2.5 h-2.5 rounded-sm bg-slate-600 inline-block"></span> Original Mix
+                        </span>
+                        <span class="flex items-center gap-1.5 text-cyan-300">
+                            <span class="w-2.5 h-2.5 rounded-sm bg-cyan-400 inline-block"></span> Isolated Signal
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Interactive Waveform / Timeline Canvas -->
+                <div class="relative w-full h-36 sm:h-44 bg-studio-950 rounded-xl border border-studio-800 overflow-hidden cursor-pointer group" id="waveformContainer">
+                    <canvas id="waveformCanvas" class="w-full h-full block"></canvas>
+                    <!-- Hover Time Tooltip -->
+                    <div id="hoverTimeIndicator" class="hidden pointer-events-none absolute top-2 px-2 py-0.5 rounded bg-studio-800/90 text-[11px] font-mono text-cyan-300 border border-studio-700">
+                        0:00
+                    </div>
+                </div>
+
+                <!-- Live Frequency Spectrum Canvas -->
+                <div class="relative w-full h-24 sm:h-28 bg-studio-950 rounded-xl border border-studio-800 overflow-hidden">
+                    <canvas id="spectrumCanvas" class="w-full h-full block"></canvas>
+                    <div class="absolute bottom-1.5 left-3 right-3 flex justify-between text-[10px] font-mono text-slate-500 pointer-events-none">
+                        <span>60Hz (Sub/Bass)</span>
+                        <span class="text-cyan-500/80">300Hz – 3.5kHz (Vocal Formant Core)</span>
+                        <span>12kHz+ (Cymbals/Air)</span>
+                    </div>
+                </div>
+
+                <!-- Transport & Playback Controls -->
+                <div class="pt-1 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div class="flex items-center gap-3 w-full sm:w-auto justify-center sm:justify-start">
+                        <button id="skipBackBtn" title="Restart Track" class="p-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 text-slate-300 border border-studio-700 transition-colors">
+                            <i data-lucide="skip-back" class="w-4 h-4"></i>
+                        </button>
+                        <button id="playPauseBtn" class="px-6 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-studio-950 font-semibold text-sm flex items-center gap-2 shadow-lg transition-all">
+                            <i id="playPauseIcon" data-lucide="play" class="w-4 h-4 fill-current"></i>
+                            <span id="playPauseText">Play</span>
+                        </button>
+                        <div class="font-mono text-xs sm:text-sm text-slate-300 bg-studio-950 px-3 py-2 rounded-xl border border-studio-800">
+                            <span id="currentTimeDisplay" class="text-cyan-400">00:00</span>
+                            <span class="text-slate-600 mx-1">/</span>
+                            <span id="totalTimeDisplay">00:00</span>
+                        </div>
+                    </div>
+
+                    <!-- Output Gain / Volume -->
+                    <div class="flex items-center gap-3 w-full sm:w-auto justify-center sm:justify-end">
+                        <i data-lucide="volume-2" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                        <input type="range" id="masterVolumeSlider" min="0" max="1.5" step="0.01" value="1.0" class="w-28 sm:w-32 accent-cyan-400 cursor-pointer">
+                        <span id="masterVolumeVal" class="font-mono text-xs text-slate-400 w-10 text-right">100%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- DSP Controls & Export Grid -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                
+                <!-- Left 2 Columns: DSP Isolation Engine Controls -->
+                <div class="lg:col-span-2 rounded-2xl bg-studio-900 border border-studio-800 p-5 sm:p-6 space-y-5 shadow-lg">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-studio-800 pb-4">
+                        <div>
+                            <h3 class="text-base font-semibold text-white flex items-center gap-2">
+                                <i data-lucide="sliders" class="w-4 h-4 text-cyan-400"></i>
+                                Vocal Isolation & Music Removal DSP
+                            </h3>
+                            <p class="text-xs text-slate-400 mt-0.5">Fine-tune mid-side phase cancellation and vocal bandpass filters</p>
+                        </div>
+
+                        <!-- Processing Mode Selector -->
+                        <div class="flex items-center bg-studio-950 p-1 rounded-xl border border-studio-800 self-start">
+                            <button id="modeVocalsBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition-all">
+                                Vocals Only
+                            </button>
+                            <button id="modeInstrumentalBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-all">
+                                Instrumental (Karaoke)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Sliders Grid -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                        <!-- Control 1: Music Suppression Intensity -->
+                        <div class="bg-studio-950/70 p-4 rounded-xl border border-studio-800/80 space-y-2.5">
+                            <div class="flex justify-between items-center">
+                                <label for="suppressionSlider" class="text-xs font-semibold text-slate-200">Music Suppression Intensity</label>
+                                <span id="suppressionVal" class="text-xs font-mono font-semibold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded">85%</span>
+                            </div>
+                            <input type="range" id="suppressionSlider" min="0" max="100" step="1" value="85" class="w-full accent-cyan-400 cursor-pointer">
+                            <p class="text-[11px] text-slate-400 leading-tight">
+                                Subtracts stereo side energy <code class="text-slate-300">|L - R|</code> from center channel <code class="text-slate-300">(L + R)/2</code> to cancel panned instruments.
+                            </p>
+                        </div>
+
+                        <!-- Control 2: Vocal Clarity / Presence Boost -->
+                        <div class="bg-studio-950/70 p-4 rounded-xl border border-studio-800/80 space-y-2.5">
+                            <div class="flex justify-between items-center">
+                                <label for="presenceSlider" class="text-xs font-semibold text-slate-200">Vocal Clarity & Presence Boost</label>
+                                <span id="presenceVal" class="text-xs font-mono font-semibold text-violet-400 bg-violet-500/10 px-2 py-0.5 rounded">+6.0 dB</span>
+                            </div>
+                            <input type="range" id="presenceSlider" min="0" max="15" step="0.5" value="6" class="w-full accent-violet-400 cursor-pointer">
+                            <p class="text-[11px] text-slate-400 leading-tight">
+                                Enhances human speech & singing formants (1.2 kHz – 3.2 kHz) for crisp vocal intelligibility.
+                            </p>
+                        </div>
+
+                        <!-- Control 3: High-Pass Cutoff (Remove Bass/Kick) -->
+                        <div class="bg-studio-950/70 p-4 rounded-xl border border-studio-800/80 space-y-2.5">
+                            <div class="flex justify-between items-center">
+                                <label for="highpassSlider" class="text-xs font-semibold text-slate-200">High-Pass Filter (Cut Bass/Kick)</label>
+                                <span id="highpassVal" class="text-xs font-mono font-semibold text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded">220 Hz</span>
+                            </div>
+                            <input type="range" id="highpassSlider" min="60" max="500" step="10" value="220" class="w-full accent-cyan-400 cursor-pointer">
+                            <p class="text-[11px] text-slate-400 leading-tight">
+                                Removes centered kick drums and sub-bass frequencies below the vocal fundamental range.
+                            </p>
+                        </div>
+
+                        <!-- Control 4: Low-Pass Cutoff (Remove Cymbals/Hats) -->
+                        <div class="bg-studio-950/70 p-4 rounded-xl border border-studio-800/80 space-y-2.5">
+                            <div class="flex justify-between items-center">
+                                <label for="lowpassSlider" class="text-xs font-semibold text-slate-200">Low-Pass Filter (Cut Hi-Hats)</label>
+                                <span id="lowpassVal" class="text-xs font-mono font-semibold text-violet-400 bg-violet-500/10 px-2 py-0.5 rounded">4800 Hz</span>
+                            </div>
+                            <input type="range" id="lowpassSlider" min="2500" max="12000" step="100" value="4800" class="w-full accent-violet-400 cursor-pointer">
+                            <p class="text-[11px] text-slate-400 leading-tight">
+                                Attenuates high-frequency cymbals, shakers, and synth shimmer above vocal harmonics.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Preset Quick Buttons -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <span class="text-xs text-slate-400 font-medium">Quick DSP Presets:</span>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="applyPreset('balanced')" class="px-3 py-1.5 rounded-lg text-xs bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 transition-colors">
+                                Balanced Vocal
+                            </button>
+                            <button type="button" onclick="applyPreset('aggressive')" class="px-3 py-1.5 rounded-lg text-xs bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 transition-colors">
+                                Aggressive Music Cut
+                            </button>
+                            <button type="button" onclick="applyPreset('podcast')" class="px-3 py-1.5 rounded-lg text-xs bg-studio-800 hover:bg-studio-700 text-slate-200 border border-studio-700 transition-colors">
+                                Speech / Acapella
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Export WAV & Technical Info -->
+                <div class="flex flex-col justify-between gap-6">
+                    <!-- Export Card -->
+                    <div class="rounded-2xl bg-studio-900 border border-studio-800 p-5 sm:p-6 space-y-4 shadow-lg">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center">
+                                <i data-lucide="download" class="w-4 h-4 text-cyan-400"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-base font-semibold text-white">Export Processed Audio</h3>
+                                <p class="text-xs text-slate-400">Offline 16-bit PCM WAV render</p>
+                            </div>
+                        </div>
+
+                        <p class="text-xs text-slate-400 leading-relaxed">
+                            Renders your entire track with the current isolation mode, suppression intensity, and EQ filter settings into a lossless <span class="text-slate-200 font-mono">.wav</span> file.
+                        </p>
+
+                        <!-- Export Progress Bar (Hidden until rendering) -->
+                        <div id="exportProgressContainer" class="hidden space-y-1.5">
+                            <div class="flex justify-between text-xs font-mono">
+                                <span class="text-cyan-400" id="exportStatusText">Rendering DSP...</span>
+                                <span class="text-slate-300" id="exportPercentText">0%</span>
+                            </div>
+                            <div class="w-full h-2 bg-studio-950 rounded-full overflow-hidden border border-studio-800">
+                                <div id="exportProgressBar" class="h-full bg-gradient-to-r from-cyan-500 to-violet-500 w-0 transition-all duration-150"></div>
+                            </div>
+                        </div>
+
+                        <button id="exportWavBtn" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 hover:from-cyan-400 hover:to-violet-500 text-white font-semibold text-sm shadow-lg shadow-cyan-500/20 transition-all flex items-center justify-center gap-2">
+                            <i data-lucide="file-down" class="w-4 h-4"></i>
+                            <span>Download Isolated WAV</span>
+                        </button>
+                    </div>
+
+                    <!-- Transparent DSP Explanation Note -->
+                    <div class="rounded-2xl bg-studio-900/70 border border-studio-800 p-4 sm:p-5 space-y-2">
+                        <div class="flex items-center gap-2 text-xs font-semibold text-amber-300/90">
+                            <i data-lucide="info" class="w-4 h-4 shrink-0"></i>
+                            <span>How Browser Vocal Extraction Works</span>
+                        </div>
+                        <p class="text-xs text-slate-400 leading-relaxed">
+                            This tool uses real-time <strong class="text-slate-300">Mid-Side Stereo Phase Cancellation</strong> and <strong class="text-slate-300">Vocal Bandpass Filtering</strong>. It works best on stereo recordings where lead vocals are panned dead-center and instruments are spread across the left/right stereo field. Mono tracks or centered bass/kick drums may retain faint bleed, which you can minimize using the High-Pass and Suppression sliders.
+                        </p>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-studio-800/80 py-5 mt-auto">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p>PureVoice Studio — Web Audio API Signal Processing Engine</p>
+            <p>100% Client-Side • Audio never leaves your device</p>
+        </div>
+    </footer>
+
+    <!-- Application Logic -->
+    <script>
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        // ==========================================
+        // 1. STATE & AUDIO ENGINE VARIABLES
+        // ==========================================
+        let audioCtx = null;
+        let originalBuffer = null;       // Decoded AudioBuffer of the uploaded/generated song
+        let sourceNode = null;           // Active AudioBufferSourceNode
+        let isPlaying = false;
+        let startTime = 0;               // AudioContext time when playback started
+        let pauseOffset = 0;             // Current playback position in seconds
+        let trackFileName = "track";
+        let isMonoSource = false;
+
+        // DSP Parameters State
+        const dspState = {
+            mode: 'vocals',              // 'vocals' | 'instrumental'
+            abMonitor: 'processed',      // 'processed' | 'original'
+            suppression: 0.85,           // 0.0 to 1.0 (Mid-side cancellation & side suppression)
+            presenceDb: 6.0,             // 0 to 15 dB
+            highpassHz: 220,             // 60 to 500 Hz
+            lowpassHz: 4800,             // 2500 to 12000 Hz
+            masterVolume: 1.0            // 0.0 to 1.5
+        };
+
+        // Live Web Audio Graph Nodes
+        let graphNodes = {
+            dryGain: null,
+            wetGain: null,
+            masterGain: null,
+            analyser: null,
+            // Custom DSP nodes
+            splitter: null,
+            midSumGainL: null,
+            midSumGainR: null,
+            sideDiffGainL: null,
+            sideDiffGainR: null,
+            sideRectifier: null,
+            sideSuppressionGain: null,
+            highpassFilter: null,
+            lowpassFilter: null,
+            presencePeakingFilter: null,
+            vocalBandBoost: null,
+            compressor: null,
+            instrumentalSideGainL: null,
+            instrumentalSideGainR: null,
+            instrumentalOutGain: null,
+            vocalOutGain: null
+        };
+
+        // Waveform & Spectrum Animation
+        let waveformPeaksOriginal = [];
+        let waveformPeaksProcessed = [];
+        let animationFrameId = null;
+
+        // ==========================================
+        // 2. DOM ELEMENT REFERENCES
+        // ==========================================
+        const uploadSection = document.getElementById('uploadSection');
+        const studioWorkspace = document.getElementById('studioWorkspace');
+        const dropZone = document.getElementById('dropZone');
+        const audioFileInput = document.getElementById('audioFileInput');
+        const browseTriggerBtn = document.getElementById('browseTriggerBtn');
+        const generateDemoBtn = document.getElementById('generateDemoBtn');
+        const resetAppBtn = document.getElementById('resetAppBtn');
+
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const trackTitle = document.getElementById('trackTitle');
+        const trackChannels = document.getElementById('trackChannels');
+        const trackSampleRate = document.getElementById('trackSampleRate');
+        const trackDuration = document.getElementById('trackDuration');
+
+        const abOriginalBtn = document.getElementById('abOriginalBtn');
+        const abProcessedBtn = document.getElementById('abProcessedBtn');
+        const abProcessedLabel = document.getElementById('abProcessedLabel');
+
+        const modeVocalsBtn = document.getElementById('modeVocalsBtn');
+        const modeInstrumentalBtn = document.getElementById('modeInstrumentalBtn');
+
+        const playPauseBtn = document.getElementById('playPauseBtn');
+        const playPauseIcon = document.getElementById('playPauseIcon');
+        const playPauseText = document.getElementById('playPauseText');
+        const skipBackBtn = document.getElementById('skipBackBtn');
+        const currentTimeDisplay = document.getElementById('currentTimeDisplay');
+        const totalTimeDisplay = document.getElementById('totalTimeDisplay');
+
+        const suppressionSlider = document.getElementById('suppressionSlider');
+        const suppressionVal = document.getElementById('suppressionVal');
+        const presenceSlider = document.getElementById('presenceSlider');
+        const presenceVal = document.getElementById('presenceVal');
+        const highpassSlider = document.getElementById('highpassSlider');
+        const highpassVal = document.getElementById('highpassVal');
+        const lowpassSlider = document.getElementById('lowpassSlider');
+        const lowpassVal = document.getElementById('lowpassVal');
+        const masterVolumeSlider = document.getElementById('masterVolumeSlider');
+        const masterVolumeVal = document.getElementById('masterVolumeVal');
+
+        const waveformContainer = document.getElementById('waveformContainer');
+        const waveformCanvas = document.getElementById('waveformCanvas');
+        const spectrumCanvas = document.getElementById('spectrumCanvas');
+        const hoverTimeIndicator = document.getElementById('hoverTimeIndicator');
+
+        const exportWavBtn = document.getElementById('exportWavBtn');
+        const exportProgressContainer = document.getElementById('exportProgressContainer');
+        const exportProgressBar = document.getElementById('exportProgressBar');
+        const exportStatusText = document.getElementById('exportStatusText');
+        const exportPercentText = document.getElementById('exportPercentText');
+
+        // ==========================================
+        // 3. UI HELPER & TOAST NOTIFICATIONS
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const banner = document.getElementById('toastBanner');
+            const msgEl = document.getElementById('toastMessage');
+            const iconEl = document.getElementById('toastIcon');
+
+            banner.className = 'rounded-xl p-3.5 border text-sm flex items-center justify-between transition-all';
+            if (type === 'error') {
+                banner.classList.add('bg-rose-950/80', 'border-rose-500/40', 'text-rose-200');
+                iconEl.setAttribute('data-lucide', 'alert-circle');
+            } else if (type === 'success') {
+                banner.classList.add('bg-emerald-950/80', 'border-emerald-500/40', 'text-emerald-200');
+                iconEl.setAttribute('data-lucide', 'check-circle-2');
+            } else {
+                banner.classList.add('bg-studio-900', 'border-cyan-500/40', 'text-cyan-200');
+                iconEl.setAttribute('data-lucide', 'info');
+            }
+
+            msgEl.textContent = message;
+            banner.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function hideToast() {
+            document.getElementById('toastBanner').classList.add('hidden');
+        }
+
+        function formatTime(seconds) {
+            if (!isFinite(seconds) || seconds < 0) seconds = 0;
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        function ensureAudioContext() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // ==========================================
+        // 4. FILE UPLOAD & STEREO DEMO GENERATOR
+        // ==========================================
+        browseTriggerBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            audioFileInput.click();
+        });
+
+        dropZone.addEventListener('click', () => {
+            audioFileInput.click();
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('border-cyan-400', 'bg-studio-800/80');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('border-cyan-400', 'bg-studio-800/80');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-cyan-400', 'bg-studio-800/80');
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                handleAudioFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        audioFileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                handleAudioFile(e.target.files[0]);
+            }
+        });
+
+        resetAppBtn.addEventListener('click', () => {
+            stopPlayback();
+            studioWorkspace.classList.add('hidden');
+            uploadSection.classList.remove('hidden');
+            resetAppBtn.classList.add('hidden');
+            statusDot.className = 'w-1.5 h-1.5 rounded-full bg-slate-500';
+            statusText.textContent = 'No Audio Loaded';
+            audioFileInput.value = '';
+            hideToast();
+        });
+
+        async function handleAudioFile(file) {
+            try {
+                hideToast();
+                ensureAudioContext();
+                statusDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping';
+                statusText.textContent = 'Decoding Audio...';
+
+                const arrayBuffer = await file.arrayBuffer();
+                const decodedBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+                trackFileName = file.name.replace(/\.[^/.]+$/, "");
+                loadBufferIntoStudio(decodedBuffer, file.name);
+            } catch (err) {
+                console.error(err);
+                statusDot.className = 'w-1.5 h-1.5 rounded-full bg-rose-500';
+                statusText.textContent = 'Decode Error';
+                showToast('Could not decode this audio file. Please try a valid MP3, WAV, OGG, or FLAC file.', 'error');
+            }
+        }
+
+        // Synthesizes a realistic stereo test song with centered vocal formants & wide panned music
+        generateDemoBtn.addEventListener('click', async () => {
+            try {
+                hideToast();
+                ensureAudioContext();
+                generateDemoBtn.disabled = true;
+                generateDemoBtn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Synthesizing...`;
+                lucide.createIcons();
+
+                const sampleRate = audioCtx.sampleRate || 44100;
+                const duration = 14; // 14 seconds demo loop
+                const length = sampleRate * duration;
+                const demoBuffer = audioCtx.createBuffer(2, length, sampleRate);
+                const left = demoBuffer.getChannelData(0);
+                const right = demoBuffer.getChannelData(1);
+
+                // Melodic vocal-like formant notes (Hz)
+                const vocalMelody = [
+                    { start: 0.5, dur: 1.4, f0: 220, f1: 730, f2: 1090 },  // "Ah"
+                    { start: 2.1, dur: 1.2, f0: 261.6, f1: 530, f2: 1840 }, // "Eh"
+                    { start: 3.5, dur: 1.6, f0: 293.6, f1: 390, f2: 2300 }, // "Ee"
+                    { start: 5.5, dur: 1.8, f0: 246.9, f1: 570, f2: 840 },  // "Oh"
+                    { start: 7.6, dur: 1.4, f0: 220, f1: 730, f2: 1090 },  // "Ah"
+                    { start: 9.2, dur: 1.5, f0: 329.6, f1: 440, f2: 2100 }, // "Ee"
+                    { start: 11.0, dur: 2.2, f0: 261.6, f1: 600, f2: 1040 } // "Ooh"
+                ];
+
+                // Wide stereo synth chords (panned Left & Right with phase offset)
+                const chords = [
+                    [130.81, 196.00, 246.94, 329.63], // Cmaj7
+                    [110.00, 164.81, 220.00, 261.63], // Am7
+                    [174.61, 220.00, 261.63, 349.23], // Fmaj7
+                    [196.00, 246.94, 293.66, 392.00]  // G6
+                ];
+
+                for (let i = 0; i < length; i++) {
+                    const t = i / sampleRate;
+                    const beat = (t * 2) % 1; // 120 BPM half-second beats
+
+                    // 1. CENTERED LEAD VOCAL FORMANT SYNTH (Identical in L and R -> Pure Mid channel!)
+                    let vocalSignal = 0;
+                    for (const note of vocalMelody) {
+                        if (t >= note.start && t <= note.start + note.dur) {
+                            const localT = t - note.start;
+                            const env = Math.sin(Math.PI * Math.min(1, localT / note.dur)) * 0.38;
+                            const vibrato = 1 + 0.012 * Math.sin(2 * Math.PI * 5.5 * localT);
+                            const f0 = note.f0 * vibrato;
+                            // Glottal pulse + 2 vocal formants
+                            const glottal = Math.sin(2 * Math.PI * f0 * localT) + 0.5 * Math.sin(4 * Math.PI * f0 * localT);
+                            const formant1 = 0.65 * Math.sin(2 * Math.PI * note.f1 * localT) * (0.5 + 0.5 * Math.sin(2 * Math.PI * f0 * localT));
+                            const formant2 = 0.35 * Math.sin(2 * Math.PI * note.f2 * localT) * (0.5 + 0.5 * Math.sin(2 * Math.PI * f0 * localT));
+                            vocalSignal += env * (glottal * 0.4 + formant1 + formant2);
+                        }
+                    }
+
+                    // 2. WIDE STEREO SYNTH PAD (Opposite phase / wide stereo spread -> Side channel!)
+                    const chordIdx = Math.floor((t / 3.5)) % chords.length;
+                    const activeChord = chords[chordIdx];
+                    let padL = 0;
+                    let padR = 0;
+                    for (let c = 0; c < activeChord.length; c++) {
+                        const freq = activeChord[c];
+                        // Detuned stereo oscillators
+                        padL += 0.08 * Math.sin(2 * Math.PI * (freq * 0.997) * t + c);
+                        padR += 0.08 * Math.sin(2 * Math.PI * (freq * 1.003) * t + c + 1.8);
+                    }
+
+                    // 3. WIDE STEREO HI-HATS & PERCUSSION (High frequency stereo noise)
+                    const hatEnv = Math.exp(-35 * ((t * 4) % 1));
+                    const noiseL = (Math.random() * 2 - 1) * 0.14 * hatEnv;
+                    const noiseR = (Math.random() * 2 - 1) * 0.14 * hatEnv;
+
+                    // 4. SUB-BASS PULSE (Low frequency 65Hz)
+                    const bassEnv = Math.exp(-6 * beat);
+                    const bass = 0.22 * Math.sin(2 * Math.PI * 65.41 * t) * bassEnv;
+
+                    // Mix into Left & Right channels
+                    left[i] = Math.max(-0.95, Math.min(0.95, vocalSignal + padL + noiseL + bass * 0.8));
+                    right[i] = Math.max(-0.95, Math.min(0.95, vocalSignal + padR - noiseR + bass * 1.1));
+                }
+
+                trackFileName = "PureVoice_Stereo_Demo_Track";
+                loadBufferIntoStudio(demoBuffer, "PureVoice Stereo Demo Track (Synthetic).wav");
+                showToast('Loaded synthetic stereo demo! Toggle between "Original Track" and "Vocals Isolated" to hear the music disappear.', 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('Failed to generate demo track.', 'error');
+            } finally {
+                generateDemoBtn.disabled = false;
+                generateDemoBtn.innerHTML = `<i data-lucide="wand-2" class="w-4 h-4"></i> Generate Demo Track`;
+                lucide.createIcons();
+            }
+        });
+
+        function loadBufferIntoStudio(buffer, displayName) {
+            stopPlayback();
+            originalBuffer = buffer;
+            pauseOffset = 0;
+            isMonoSource = buffer.numberOfChannels === 1;
+
+            // Update Metadata UI
+            trackTitle.textContent = displayName;
+            trackChannels.textContent = isMonoSource ? 'Mono (1ch — EQ Mode)' : 'Stereo (2ch — Mid-Side + EQ)';
+            trackSampleRate.textContent = `${(buffer.sampleRate / 1000).toFixed(1)} kHz`;
+            trackDuration.textContent = formatTime(buffer.duration);
+            totalTimeDisplay.textContent = formatTime(buffer.duration);
+            currentTimeDisplay.textContent = "00:00";
+
+            statusDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+            statusText.textContent = 'Ready • DSP Active';
+
+            if (isMonoSource) {
+                showToast('Mono audio detected: Phase cancellation requires stereo, so Vocal Bandpass EQ isolation will be used automatically.', 'info');
+            }
+
+            // Switch View
+            uploadSection.classList.add('hidden');
+            studioWorkspace.classList.remove('hidden');
+            resetAppBtn.classList.remove('hidden');
+
+            // Compute Waveform Peaks & Render
+            computeWaveformPeaks();
+            resizeCanvases();
+            drawWaveform();
+            drawIdleSpectrum();
+        }
+
+        // ==========================================
+        // 5. WEB AUDIO API DSP GRAPH BUILDER
+        // ==========================================
+        /**
+         * Builds the real-time or offline DSP signal processing chain:
+         * - Dry Path: Source -> dryGain -> masterGain
+         * - Wet Path (Vocals Mode):
+         *   1. Mid extraction: (L + R) * 0.5
+         *   2. Side cancellation & dynamic side-energy suppression:
+         *      Subtracts scaled |L - R| / Side signal + applies bandpass vocal formant isolation
+         *   3. High-Pass Filter (cuts kick/bass) -> Low-Pass Filter (cuts cymbals/hats)
+         *   4. Peaking Presence EQ (boosts 1.8kHz vocal intelligibility)
+         *   5. Dynamics Compressor (evens out isolated vocal levels)
+         * - Wet Path (Instrumental Mode):
+         *   1. Side extraction: (L - R) * 0.707 (cancels center-panned vocals)
+         */
+        function buildAudioProcessingGraph(ctx, source, destinationNode, isOffline = false) {
+            const dryGain = ctx.createGain();
+            const wetGain = ctx.createGain();
+            const masterGain = ctx.createGain();
+
+            // Set A/B routing gains
+            if (isOffline || dspState.abMonitor === 'processed') {
+                dryGain.gain.value = 0.0;
+                wetGain.gain.value = 1.0;
+            } else {
+                dryGain.gain.value = 1.0;
+                wetGain.gain.value = 0.0;
+            }
+            masterGain.gain.value = isOffline ? 1.0 : dspState.masterVolume;
+
+            // Connect Dry Path directly
+            source.connect(dryGain);
+            dryGain.connect(masterGain);
+
+            // Channel Splitter for Stereo Mid/Side Math
+            const splitter = ctx.createChannelSplitter(2);
+            source.connect(splitter);
+
+            // --- VOCAL ISOLATION SUB-GRAPH ---
+            // Mid = 0.5 * L + 0.5 * R
+            const midSumNode = ctx.createGain();
+            midSumNode.gain.value = 1.0;
+
+            const midGainL = ctx.createGain();
+            const midGainR = ctx.createGain();
+            midGainL.gain.value = isMonoSource ? 1.0 : 0.5;
+            midGainR.gain.value = isMonoSource ? 0.0 : 0.5;
+
+            splitter.connect(midGainL, 0);
+            if (!isMonoSource) {
+                splitter.connect(midGainR, 1);
+            }
+            midGainL.connect(midSumNode);
+            midGainR.connect(midSumNode);
+
+            // Side Signal = (L - R) * 0.5
+            const sideNode = ctx.createGain();
+            sideNode.gain.value = 1.0;
+            const sideL = ctx.createGain();
+            const sideR = ctx.createGain();
+            sideL.gain.value = 0.5;
+            sideR.gain.value = -0.5;
+
+            if (!isMonoSource) {
+                splitter.connect(sideL, 0);
+                splitter.connect(sideR, 1);
+                sideL.connect(sideNode);
+                sideR.connect(sideNode);
+            }
+
+            // Phase-inverted side cancellation injection & stereo bleed reducer
+            // In stereo mixes with panned delays/reverbs, subtracting a fraction of side energy
+            // combined with tight vocal formant filtering dramatically reduces instrumental bleed.
+            const sideCancelGain = ctx.createGain();
+            sideCancelGain.gain.value = isMonoSource ? 0 : -(dspState.suppression * 0.35);
+            sideNode.connect(sideCancelGain);
+
+            const vocalPreFilterBus = ctx.createGain();
+            vocalPreFilterBus.gain.value = 1.0;
+            midSumNode.connect(vocalPreFilterBus);
+            sideCancelGain.connect(vocalPreFilterBus);
+
+            // High-Pass Filter (cuts low-end bass & kick drum)
+            // When suppression is higher, we cascade two filters for a steeper 24dB/oct slope
+            const hpFilter1 = ctx.createBiquadFilter();
+            hpFilter1.type = 'highpass';
+            hpFilter1.frequency.value = dspState.highpassHz;
+            hpFilter1.Q.value = 0.85;
+
+            const hpFilter2 = ctx.createBiquadFilter();
+            hpFilter2.type = 'highpass';
+            hpFilter2.frequency.value = dspState.highpassHz;
+            hpFilter2.Q.value = 0.7;
+
+            // Low-Pass Filter (cuts high-end hi-hats, cymbals & air)
+            const lpFilter1 = ctx.createBiquadFilter();
+            lpFilter1.type = 'lowpass';
+            lpFilter1.frequency.value = dspState.lowpassHz;
+            lpFilter1.Q.value = 0.85;
+
+            const lpFilter2 = ctx.createBiquadFilter();
+            lpFilter2.type = 'lowpass';
+            lpFilter2.frequency.value = dspState.lowpassHz;
+            lpFilter2.Q.value = 0.7;
+
+            // Vocal Presence Peaking EQ (1.85 kHz formant clarity)
+            const presenceEQ = ctx.createBiquadFilter();
+            presenceEQ.type = 'peaking';
+            presenceEQ.frequency.value = 1850;
+            presenceEQ.Q.value = 1.1;
+            presenceEQ.gain.value = dspState.presenceDb;
+
+            // Subtle Notch/Dip in muddy low-mids (350Hz) scaled by suppression intensity
+            const mudCutEQ = ctx.createBiquadFilter();
+            mudCutEQ.type = 'peaking';
+            mudCutEQ.frequency.value = 340;
+            mudCutEQ.Q.value = 1.4;
+            mudCutEQ.gain.value = -4.5 * dspState.suppression;
+
+            // Makeup gain & gentle compressor to keep isolated vocals clear and consistent
+            const vocalCompressor = ctx.createDynamicsCompressor();
+            vocalCompressor.threshold.value = -22;
+            vocalCompressor.knee.value = 18;
+            vocalCompressor.ratio.value = 3.5;
+            vocalCompressor.attack.value = 0.008;
+            vocalCompressor.release.value = 0.18;
+
+            const vocalModeGain = ctx.createGain();
+            vocalModeGain.gain.value = dspState.mode === 'vocals' ? 1.25 : 0.0;
+
+            // Chain Vocal Isolation Filters
+            vocalPreFilterBus.connect(hpFilter1);
+            hpFilter1.connect(hpFilter2);
+            hpFilter2.connect(lpFilter1);
+            lpFilter1.connect(lpFilter2);
+            lpFilter2.connect(mudCutEQ);
+            mudCutEQ.connect(presenceEQ);
+            presenceEQ.connect(vocalCompressor);
+            vocalCompressor.connect(vocalModeGain);
+
+            // Convert Mono Isolated Vocal back to Dual-Mono Stereo
+            const vocalMerger = ctx.createChannelMerger(2);
+            vocalModeGain.connect(vocalMerger, 0, 0);
+            vocalModeGain.connect(vocalMerger, 0, 1);
+            vocalMerger.connect(wetGain);
+
+            // --- INSTRUMENTAL / KARAOKE SUB-GRAPH ---
+            // Side = (L - R) * 0.707 cancels dead-center vocals
+            const instSideL = ctx.createGain();
+            const instSideR = ctx.createGain();
+            instSideL.gain.value = 0.75;
+            instSideR.gain.value = -0.75 * dspState.suppression;
+
+            const instSum = ctx.createGain();
+            instSum.gain.value = 1.0;
+
+            if (!isMonoSource) {
+                splitter.connect(instSideL, 0);
+                splitter.connect(instSideR, 1);
+                instSideL.connect(instSum);
+                instSideR.connect(instSum);
+            } else {
+                // Fallback band-reject for mono instrumental mode
+                const monoNotch = ctx.createBiquadFilter();
+                monoNotch.type = 'notch';
+                monoNotch.frequency.value = 1200;
+                monoNotch.Q.value = 0.6;
+                source.connect(monoNotch);
+                monoNotch.connect(instSum);
+            }
+
+            const instModeGain = ctx.createGain();
+            instModeGain.gain.value = dspState.mode === 'instrumental' ? 1.15 : 0.0;
+            instSum.connect(instModeGain);
+
+            const instMerger = ctx.createChannelMerger(2);
+            instModeGain.connect(instMerger, 0, 0);
+            instModeGain.connect(instMerger, 0, 1);
+            instMerger.connect(wetGain);
+
+            // Connect Wet Path to Master
+            wetGain.connect(masterGain);
+            masterGain.connect(destinationNode);
+
+            return {
+                dryGain,
+                wetGain,
+                masterGain,
+                sideCancelGain,
+                hpFilter1,
+                hpFilter2,
+                lpFilter1,
+                lpFilter2,
+                presenceEQ,
+                mudCutEQ,
+                vocalModeGain,
+                instSideR,
+                instModeGain
+            };
+        }
+
+        // Updates live DSP parameters smoothly without audio clicks
+        function updateLiveDSPParameters() {
+            if (!audioCtx || !graphNodes.dryGain) return;
+            const now = audioCtx.currentTime;
+
+            // A/B Toggle
+            const isProcessed = dspState.abMonitor === 'processed';
+            graphNodes.dryGain.gain.setTargetAtTime(isProcessed ? 0.0 : 1.0, now, 0.015);
+            graphNodes.wetGain.gain.setTargetAtTime(isProcessed ? 1.0 : 0.0, now, 0.015);
+
+            // Mode Toggle
+            const isVocals = dspState.mode === 'vocals';
+            graphNodes.vocalModeGain.gain.setTargetAtTime(isVocals ? 1.25 : 0.0, now, 0.02);
+            graphNodes.instModeGain.gain.setTargetAtTime(isVocals ? 0.0 : 1.15, now, 0.02);
+
+            // Sliders
+            graphNodes.sideCancelGain.gain.setTargetAtTime(isMonoSource ? 0 : -(dspState.suppression * 0.35), now, 0.02);
+            graphNodes.instSideR.gain.setTargetAtTime(-0.75 * dspState.suppression, now, 0.02);
+            graphNodes.mudCutEQ.gain.setTargetAtTime(-4.5 * dspState.suppression, now, 0.02);
+
+            graphNodes.hpFilter1.frequency.setTargetAtTime(dspState.highpassHz, now, 0.02);
+            graphNodes.hpFilter2.frequency.setTargetAtTime(dspState.highpassHz, now, 0.02);
+
+            graphNodes.lpFilter1.frequency.setTargetAtTime(dspState.lowpassHz, now, 0.02);
+            graphNodes.lpFilter2.frequency.setTargetAtTime(dspState.lowpassHz, now, 0.02);
+
+            graphNodes.presenceEQ.gain.setTargetAtTime(dspState.presenceDb, now, 0.02);
+            graphNodes.masterGain.gain.setTargetAtTime(dspState.masterVolume, now, 0.015);
+        }
+
+        // ==========================================
+        // 6. PLAYBACK CONTROLS & A/B SWITCHER
+        // ==========================================
+        function startPlayback() {
+            if (!originalBuffer) return;
+            ensureAudioContext();
+
+            if (sourceNode) {
+                try { sourceNode.stop(); } catch (e) {}
+                sourceNode.disconnect();
+            }
+
+            sourceNode = audioCtx.createBufferSource();
+            sourceNode.buffer = originalBuffer;
+
+            // Create Analyser for real-time spectrum visualization
+            const analyser = audioCtx.createAnalyser();
+            analyser.fftSize = 1024;
+            analyser.smoothingTimeConstant = 0.82;
+            analyser.connect(audioCtx.destination);
+
+            // Build DSP Graph
+            const nodes = buildAudioProcessingGraph(audioCtx, sourceNode, analyser, false);
+            graphNodes = { ...nodes, analyser };
+
+            // Handle natural end of track
+            sourceNode.onended = () => {
+                if (isPlaying) {
+                    const elapsed = audioCtx.currentTime - startTime;
+                    if (pauseOffset + elapsed >= originalBuffer.duration - 0.05) {
+                        isPlaying = false;
+                        pauseOffset = 0;
+                        updatePlayPauseUI();
+                        drawWaveform();
+                    }
+                }
+            };
+
+            startTime = audioCtx.currentTime;
+            sourceNode.start(0, pauseOffset);
+            isPlaying = true;
+            updatePlayPauseUI();
+            startVisualLoop();
+        }
+
+        function pausePlayback() {
+            if (!isPlaying) return;
+            pauseOffset += audioCtx.currentTime - startTime;
+            if (pauseOffset > originalBuffer.duration) pauseOffset = 0;
+
+            if (sourceNode) {
+                try { sourceNode.stop(); } catch (e) {}
+                sourceNode.disconnect();
+                sourceNode = null;
+            }
+            isPlaying = false;
+            updatePlayPauseUI();
+            cancelAnimationFrame(animationFrameId);
+            drawWaveform();
+        }
+
+        function stopPlayback() {
+            if (sourceNode) {
+                try { sourceNode.stop(); } catch (e) {}
+                sourceNode.disconnect();
+                sourceNode = null;
+            }
+            isPlaying = false;
+            pauseOffset = 0;
+            updatePlayPauseUI();
+            cancelAnimationFrame(animationFrameId);
+        }
+
+        function seekTo(seconds) {
+            if (!originalBuffer) return;
+            const clamped = Math.max(0, Math.min(seconds, originalBuffer.duration));
+            const wasPlaying = isPlaying;
+            if (wasPlaying) {
+                pausePlayback();
+            }
+            pauseOffset = clamped;
+            currentTimeDisplay.textContent = formatTime(pauseOffset);
+            drawWaveform();
+            if (wasPlaying) {
+                startPlayback();
+            }
+        }
+
+        function updatePlayPauseUI() {
+            if (isPlaying) {
+                playPauseIcon.setAttribute('data-lucide', 'pause');
+                playPauseText.textContent = 'Pause';
+            } else {
+                playPauseIcon.setAttribute('data-lucide', 'play');
+                playPauseText.textContent = 'Play';
+            }
+            lucide.createIcons();
+        }
+
+        playPauseBtn.addEventListener('click', () => {
+            if (isPlaying) pausePlayback();
+            else startPlayback();
+        });
+
+        skipBackBtn.addEventListener('click', () => {
+            seekTo(0);
+        });
+
+        // A/B Toggle Switcher
+        abOriginalBtn.addEventListener('click', () => {
+            dspState.abMonitor = 'original';
+            abOriginalBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 bg-slate-200 text-studio-950 shadow-md';
+            abProcessedBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center justify-center gap-2 text-slate-400 hover:text-white';
+            updateLiveDSPParameters();
+        });
+
+        abProcessedBtn.addEventListener('click', () => {
+            dspState.abMonitor = 'processed';
+            abProcessedBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 bg-gradient-to-r from-cyan-500 to-violet-600 text-white shadow-md';
+            abOriginalBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all flex items-center justify-center gap-2 text-slate-400 hover:text-white';
+            updateLiveDSPParameters();
+        });
+
+        // Mode Switcher (Vocals Only vs Instrumental)
+        modeVocalsBtn.addEventListener('click', () => {
+            dspState.mode = 'vocals';
+            modeVocalsBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition-all';
+            modeInstrumentalBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-all';
+            abProcessedLabel.textContent = 'Vocals Isolated (No Music)';
+            updateLiveDSPParameters();
+            computeWaveformPeaks();
+            drawWaveform();
+        });
+
+        modeInstrumentalBtn.addEventListener('click', () => {
+            dspState.mode = 'instrumental';
+            modeInstrumentalBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-violet-500/20 text-violet-300 border border-violet-500/40 transition-all';
+            modeVocalsBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-all';
+            abProcessedLabel.textContent = 'Instrumental (Vocals Removed)';
+            updateLiveDSPParameters();
+            computeWaveformPeaks();
+            drawWaveform();
+        });
+
+        // ==========================================
+        // 7. SLIDERS & PRESETS BINDINGS
+        // ==========================================
+        suppressionSlider.addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            dspState.suppression = val / 100;
+            suppressionVal.textContent = `${val}%`;
+            updateLiveDSPParameters();
+            computeWaveformPeaks();
+            drawWaveform();
+        });
+
+        presenceSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            dspState.presenceDb = val;
+            presenceVal.textContent = `+${val.toFixed(1)} dB`;
+            updateLiveDSPParameters();
+        });
+
+        highpassSlider.addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            dspState.highpassHz = val;
+            highpassVal.textContent = `${val} Hz`;
+            updateLiveDSPParameters();
+        });
+
+        lowpassSlider.addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            dspState.lowpassHz = val;
+            lowpassVal.textContent = `${val} Hz`;
+            updateLiveDSPParameters();
+        });
+
+        masterVolumeSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            dspState.masterVolume = val;
+            masterVolumeVal.textContent = `${Math.round(val * 100)}%`;
+            updateLiveDSPParameters();
+        });
+
+        function applyPreset(presetName) {
+            if (presetName === 'balanced') {
+                suppressionSlider.value = 85;
+                presenceSlider.value = 6;
+                highpassSlider.value = 220;
+                lowpassSlider.value = 4800;
+            } else if (presetName === 'aggressive') {
+                suppressionSlider.value = 100;
+                presenceSlider.value = 9.5;
+                highpassSlider.value = 300;
+                lowpassSlider.value = 3800;
+            } else if (presetName === 'podcast') {
+                suppressionSlider.value = 70;
+                presenceSlider.value = 7.5;
+                highpassSlider.value = 160;
+                lowpassSlider.value = 6500;
+            }
+
+            // Trigger input events to sync UI and audio nodes
+            suppressionSlider.dispatchEvent(new Event('input'));
+            presenceSlider.dispatchEvent(new Event('input'));
+            highpassSlider.dispatchEvent(new Event('input'));
+            lowpassSlider.dispatchEvent(new Event('input'));
+        }
+
+        // ==========================================
+        // 8. DUAL WAVEFORM & SPECTRUM VISUALIZERS
+        // ==========================================
+        function computeWaveformPeaks() {
+            if (!originalBuffer) return;
+            const numBars = 180;
+            const left = originalBuffer.getChannelData(0);
+            const right = originalBuffer.numberOfChannels > 1 ? originalBuffer.getChannelData(1) : left;
+            const blockSize = Math.floor(left.length / numBars);
+
+            waveformPeaksOriginal = [];
+            waveformPeaksProcessed = [];
+
+            for (let i = 0; i < numBars; i++) {
+                const start = i * blockSize;
+                let maxOrig = 0;
+                let maxProc = 0;
+
+                // Sample step for fast calculation on long tracks
+                const step = Math.max(1, Math.floor(blockSize / 60));
+                for (let j = 0; j < blockSize; j += step) {
+                    const l = left[start + j] || 0;
+                    const r = right[start + j] || 0;
+
+                    const origAmp = Math.max(Math.abs(l), Math.abs(r));
+                    if (origAmp > maxOrig) maxOrig = origAmp;
+
+                    // Estimate Mid vs Side energy for visual preview
+                    const mid = (l + r) * 0.5;
+                    const side = (l - r) * 0.5;
+                    let procAmp = 0;
+                    if (dspState.mode === 'vocals') {
+                        // Center signal attenuated by side energy proportion
+                        const sideRatio = Math.min(1, Math.abs(side) / (Math.abs(mid) + 0.001));
+                        procAmp = Math.abs(mid) * (1 - dspState.suppression * sideRatio * 0.75);
+                    } else {
+                        procAmp = Math.abs(side);
+                    }
+                    if (procAmp > maxProc) maxProc = procAmp;
+                }
+
+                waveformPeaksOriginal.push(Math.min(1, maxOrig));
+                waveformPeaksProcessed.push(Math.min(1, maxProc * 1.15));
+            }
+        }
+
+        function resizeCanvases() {
+            const dpr = window.devicePixelRatio || 1;
+            [waveformCanvas, spectrumCanvas].forEach(canvas => {
+                const rect = canvas.getBoundingClientRect();
+                canvas.width = rect.width * dpr;
+                canvas.height = rect.height * dpr;
+                const ctx = canvas.getContext('2d');
+                ctx.scale(dpr, dpr);
+            });
+            drawWaveform();
+            if (!isPlaying) drawIdleSpectrum();
+        }
+
+        window.addEventListener('resize', resizeCanvases);
+
+        function drawWaveform() {
+            if (!originalBuffer) return;
+            const rect = waveformCanvas.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+            const ctx = waveformCanvas.getContext('2d');
+
+            ctx.clearRect(0, 0, width, height);
+
+            const currentPos = isPlaying
+                ? pauseOffset + (audioCtx.currentTime - startTime)
+                : pauseOffset;
+            const progressRatio = Math.min(1, Math.max(0, currentPos / originalBuffer.duration));
+
+            const numBars = waveformPeaksOriginal.length;
+            const barWidth = width / numBars;
+            const gap = Math.max(1, barWidth * 0.25);
+            const drawableWidth = Math.max(1.5, barWidth - gap);
+            const centerY = height / 2;
+
+            for (let i = 0; i < numBars; i++) {
+                const x = i * barWidth;
+                const barRatio = i / numBars;
+                const isPlayed = barRatio <= progressRatio;
+
+                // 1. Background Original Mix Bar
+                const origH = Math.max(4, waveformPeaksOriginal[i] * (height * 0.82));
+                ctx.fillStyle = isPlayed ? 'rgba(100, 116, 139, 0.45)' : 'rgba(51, 65, 85, 0.4)';
+                ctx.beginPath();
+                ctx.roundRect(x, centerY - origH / 2, drawableWidth, origH, 2);
+                ctx.fill();
+
+                // 2. Foreground Isolated Vocal / Processed Bar
+                const procH = Math.max(2, waveformPeaksProcessed[i] * (height * 0.82));
+                if (dspState.mode === 'vocals') {
+                    ctx.fillStyle = isPlayed ? '#22d3ee' : 'rgba(34, 211, 238, 0.55)';
+                } else {
+                    ctx.fillStyle = isPlayed ? '#a78bfa' : 'rgba(167, 139, 250, 0.55)';
+                }
+                ctx.beginPath();
+                ctx.roundRect(x, centerY - procH / 2, drawableWidth, procH, 2);
+                ctx.fill();
+            }
+
+            // Playhead Line
+            const playheadX = progressRatio * width;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(playheadX, 0);
+            ctx.lineTo(playheadX, height);
+            ctx.stroke();
+        }
+
+        function drawIdleSpectrum() {
+            const rect = spectrumCanvas.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+            const ctx = spectrumCanvas.getContext('2d');
+            ctx.clearRect(0, 0, width, height);
+
+            // Subtle vocal bandpass zone highlight
+            drawVocalBandHighlight(ctx, width, height);
+        }
+
+        function drawVocalBandHighlight(ctx, width, height) {
+            // Highlight the active highpass -> lowpass vocal window
+            const nyquist = (audioCtx ? audioCtx.sampleRate : 44100) / 2;
+            // Log-like approximation for visual placement
+            const hpNorm = Math.min(0.45, Math.max(0.05, Math.log10(dspState.highpassHz / 40) / 2.6));
+            const lpNorm = Math.min(0.95, Math.max(hpNorm + 0.1, Math.log10(dspState.lowpassHz / 40) / 2.6));
+
+            const startX = hpNorm * width;
+            const bandW = (lpNorm - hpNorm) * width;
+
+            ctx.fillStyle = 'rgba(34, 211, 238, 0.06)';
+            ctx.fillRect(startX, 0, bandW, height);
+
+            ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(startX, 0);
+            ctx.lineTo(startX, height);
+            ctx.moveTo(startX + bandW, 0);
+            ctx.lineTo(startX + bandW, height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        function drawLiveSpectrum() {
+            if (!graphNodes.analyser) return;
+            const rect = spectrumCanvas.getBoundingClientRect();
+            const width = rect.width;
+            const height = rect.height;
+            const ctx = spectrumCanvas.getContext('2d');
+
+            ctx.clearRect(0, 0, width, height);
+            drawVocalBandHighlight(ctx, width, height);
+
+            const bufferLength = graphNodes.analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+            graphNodes.analyser.getByteFrequencyData(dataArray);
+
+            // Focus on first 60% of bins (up to ~13kHz)
+            const usableBins = Math.floor(bufferLength * 0.6);
+            const barWidth = width / usableBins;
+
+            const gradient = ctx.createLinearGradient(0, height, 0, 0);
+            if (dspState.abMonitor === 'original') {
+                gradient.addColorStop(0, 'rgba(100, 116, 139, 0.4)');
+                gradient.addColorStop(1, 'rgba(148, 163, 184, 0.9)');
+            } else {
+                gradient.addColorStop(0, 'rgba(6, 182, 212, 0.3)');
+                gradient.addColorStop(0.6, 'rgba(34, 211, 238, 0.85)');
+                gradient.addColorStop(1, 'rgba(139, 92, 246, 0.95)');
+            }
+
+            ctx.fillStyle = gradient;
+            for (let i = 0; i < usableBins; i++) {
+                const value = dataArray[i] / 255;
+                const barHeight = value * (height - 16);
+                const x = i * barWidth;
+                ctx.fillRect(x, height - barHeight, Math.max(1, barWidth - 1), barHeight);
+            }
+        }
+
+        function startVisualLoop() {
+            function loop() {
+                if (!isPlaying) return;
+                const currentPos = pauseOffset + (audioCtx.currentTime - startTime);
+                currentTimeDisplay.textContent = formatTime(currentPos);
+                drawWaveform();
+                drawLiveSpectrum();
+                animationFrameId = requestAnimationFrame(loop);
+            }
+            animationFrameId = requestAnimationFrame(loop);
+        }
+
+        // Waveform Seek & Hover Interactions
+        waveformContainer.addEventListener('click', (e) => {
+            if (!originalBuffer) return;
+            const rect = waveformContainer.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            seekTo(ratio * originalBuffer.duration);
+        });
+
+        waveformContainer.addEventListener('mousemove', (e) => {
+            if (!originalBuffer) return;
+            const rect = waveformContainer.getBoundingClientRect();
+            const relX = e.clientX - rect.left;
+            const ratio = Math.max(0, Math.min(1, relX / rect.width));
+            hoverTimeIndicator.textContent = formatTime(ratio * originalBuffer.duration);
+            hoverTimeIndicator.style.left = `${Math.min(rect.width - 48, Math.max(8, relX - 20))}px`;
+            hoverTimeIndicator.classList.remove('hidden');
+        });
+
+        waveformContainer.addEventListener('mouseleave', () => {
+            hoverTimeIndicator.classList.add('hidden');
+        });
+
+        // ==========================================
+        // 9. OFFLINE WAV RENDER & EXPORT
+        // ==========================================
+        exportWavBtn.addEventListener('click', async () => {
+            if (!originalBuffer) return;
+
+            try {
+                exportWavBtn.disabled = true;
+                exportProgressContainer.classList.remove('hidden');
+                exportStatusText.textContent = 'Rendering DSP Offline...';
+                exportPercentText.textContent = '25%';
+                exportProgressBar.style.width = '25%';
+
+                // Create OfflineAudioContext matching original track length & sample rate
+                const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+                const offlineCtx = new OfflineCtx(
+                    2,
+                    originalBuffer.length,
+                    originalBuffer.sampleRate
+                );
+
+                const offlineSource = offlineCtx.createBufferSource();
+                offlineSource.buffer = originalBuffer;
+
+                // Build identical DSP chain in offline mode
+                buildAudioProcessingGraph(offlineCtx, offlineSource, offlineCtx.destination, true);
+                offlineSource.start(0);
+
+                exportPercentText.textContent = '55%';
+                exportProgressBar.style.width = '55%';
+
+                const renderedBuffer = await offlineCtx.startRendering();
+
+                exportStatusText.textContent = 'Encoding 16-bit WAV...';
+                exportPercentText.textContent = '85%';
+                exportProgressBar.style.width = '85%';
+
+                // Allow UI paint before encoding
+                await new Promise(r => setTimeout(r, 40));
+
+                const wavBlob = audioBufferToWavBlob(renderedBuffer);
+                const downloadUrl = URL.createObjectURL(wavBlob);
+
+                const suffix = dspState.mode === 'vocals' ? 'Vocals_Isolated' : 'Instrumental';
+                const a = document.createElement('a');
+                a.href = downloadUrl;
+                a.download = `${trackFileName}_${suffix}.wav`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(downloadUrl), 5000);
+
+                exportStatusText.textContent = 'Export Complete!';
+                exportPercentText.textContent = '100%';
+                exportProgressBar.style.width = '100%';
+                showToast(`Downloaded "${trackFileName}_${suffix}.wav" successfully!`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('An error occurred while rendering the WAV file.', 'error');
+            } finally {
+                setTimeout(() => {
+                    exportWavBtn.disabled = false;
+                    exportProgressContainer.classList.add('hidden');
+                    exportProgressBar.style.width = '0%';
+                }, 1800);
+            }
+        });
+
+        // Encodes a stereo AudioBuffer into a standard RIFF PCM 16-bit WAV Blob
+        function audioBufferToWavBlob(buffer) {
+            const numChannels = buffer.numberOfChannels;
+            const sampleRate = buffer.sampleRate;
+            const format = 1; // PCM
+            const bitDepth = 16;
+
+            const left = buffer.getChannelData(0);
+            const right = numChannels > 1 ? buffer.getChannelData(1) : left;
+            const length = left.length;
+
+            const bytesPerSample = bitDepth / 8;
+            const blockAlign = numChannels * bytesPerSample;
+            const dataSize = length * blockAlign;
+            const headerSize = 44;
+            const arrayBuffer = new ArrayBuffer(headerSize + dataSize);
+            const view = new DataView(arrayBuffer);
+
+            function writeString(offset, str) {
+                for (let i = 0; i < str.length; i++) {
+                    view.setUint8(offset + i, str.charCodeAt(i));
+                }
+            }
+
+            // RIFF identifier
+            writeString(0, 'RIFF');
+            view.setUint32(4, 36 + dataSize, true);
+            writeString(8, 'WAVE');
+            // fmt chunk
+            writeString(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, format, true);
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * blockAlign, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, bitDepth, true);
+            // data chunk
+            writeString(36, 'data');
+            view.setUint32(40, dataSize, true);
+
+            // Interleave & convert float32 [-1, 1] to int16
+            let offset = 44;
+            for (let i = 0; i < length; i++) {
+                const sL = Math.max(-1, Math.min(1, left[i]));
+                view.setInt16(offset, sL < 0 ? sL * 0x8000 : sL * 0x7FFF, true);
+                offset += 2;
+
+                if (numChannels > 1) {
+                    const sR = Math.max(-1, Math.min(1, right[i]));
+                    view.setInt16(offset, sR < 0 ? sR * 0x8000 : sR * 0x7FFF, true);
+                    offset += 2;
+                }
+            }
+
+            return new Blob([view], { type: 'audio/wav' });
+        }
+    </script>
+</body>
+</html>
